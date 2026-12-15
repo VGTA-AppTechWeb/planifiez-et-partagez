@@ -1,0 +1,10 @@
+# Réglages de l'installation (contient le mot de passe haché de l'admin)
+config.php
+
+# Données (agenda, chat, accès, fichiers envoyés)
+calendrier-donnees/
+donnees/
+
+# Divers
+*.log
+.DS_Store

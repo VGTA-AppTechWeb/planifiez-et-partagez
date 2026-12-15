@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="assets/icone-32.png"/>
+<link rel="apple-touch-icon" href="assets/icone-180.png"/>
+<link rel="manifest" href="assets/site.webmanifest"/>
+<title>Calendrier du Jour</title>
+<link rel="stylesheet" href="calendrier.css"/>
+</head>
+<body>
+
+<div id="notif-container"></div>
+
+<div id="lockscreen">
+  <div id="lock-icon">🔒</div>
+  <h1>Accès restreint</h1>
+  <div id="pw-form">
+    <input type="password" id="pw-input" placeholder="Mot de passe" aria-label="Mot de passe" autocomplete="off">
+    <button id="pw-btn" onclick="checkPassword()">OK</button>
+  </div>
+  <div id="pw-error"></div>
+</div>
+
+<div id="app">
+  <div id="header">
+    <div id="header-left">
+      <div id="datetime">Chargement…</div>
+      <div id="clock">--:--:--</div>
+    </div>
+    <div id="header-right">
+      <button class="icon-btn" onclick="location.reload()" title="Actualiser" aria-label="Actualiser">↺</button>
+      <div id="status"><span class="dot"></span><span id="status-text">Init</span></div>
+    </div>
+  </div>
+
+  <div id="no-ev" style="display:none">Aucun événement aujourd'hui.</div>
+  <div id="content"></div>
+  <div id="next-ref">Prochain rechargement : --</div>
+  <div id="debug-panel"></div>
+
+  <div id="chat-section" onclick="onChatClick()">
+    <button id="chat-toggle" onclick="toggleChat()">
+      <span id="chat-titre">💬 Messages de l'équipe</span>
+      <span>
+        <span id="chat-badge">!</span>
+        <span id="chat-arrow">▶</span>
+      </span>
+    </button>
+    <div id="chat-body">
+      <div id="chat-msgs"><div id="chat-empty">Aucun message.</div></div>
+      <div id="chat-form">
+        <input id="chat-author" type="text" placeholder="Prénom" aria-label="Prénom" maxlength="30" autocomplete="off">
+        <input id="chat-text"   type="text" placeholder="Message…" aria-label="Message" maxlength="500" autocomplete="off">
+        <button id="chat-send" onclick="sendMessage()">Envoyer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- QR LIGHTBOX pour événements spéciaux -->
+<div id="qr-lightbox" onclick="closeQRLightbox()">
+  <img id="qr-lb-img" src="" alt="QR Code">
+  <div class="qr-lb-title" id="qr-lb-title"></div>
+  <button class="qr-lb-close" onclick="closeQRLightbox()">✕ Fermer</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════
+// Réglages chargés depuis reglages.php (modifiables dans l'admin : admin/)
+let CFG = { titre:'Calendrier du jour', protege:false, ok:true, rafraichissement:2, replays_titre:'🎧 Replays',
+            modules:{ replays:true, chat:true, evenements:true }, libelles:{},
+            prefixes:{ a_faire:'todo:', fait:'ok:', alerte:'!' }, mots_ignores:[] };
+const LIB_DEFAUT = { chat:"💬 Messages de l'équipe", speciaux:'⭐ Événement spécial', a_faire:'📝 À faire', faits:'✅ Faits',
+  programme:'📅 Programme du jour', cocher:'Marquer comme fait', coche:'Fait ✅', dispo:'▶ DISPO', indispo:'✕ INDISPO',
+  compteur:'{n} disponible(s) sur {total}', agenda_vide:"Aucun événement aujourd'hui." };
+function lib(k){ return (CFG.libelles && CFG.libelles[k]) || LIB_DEFAUT[k] || ''; }
+let REFRESH  = 2 * 60 * 1000;
+const LS_CHK    = "cal_replays_checks";
+const LS_CACHE  = "cal_ics_cache";
+const LS_CFG    = "cal_config_cache";
+
+async function loadConfig() {
+  try {
+    const r = await fetch('reglages.php', { cache:'no-store', signal:AbortSignal.timeout(5000) });
+    if (r.ok) { CFG = Object.assign(CFG, await r.json()); if (CFG.ok) try{localStorage.setItem(LS_CFG, JSON.stringify(CFG))}catch(e){} }
+  } catch(e) {
+    try { const c = localStorage.getItem(LS_CFG); if (c) CFG = JSON.parse(c); } catch(_) {}
+  }
+  REFRESH  = Math.max(1, CFG.rafraichissement || 2) * 60 * 1000;
+  if (CFG.titre) document.title = CFG.titre;
+  document.getElementById('chat-titre').textContent = lib('chat');
+  document.getElementById('no-ev').textContent = lib('agenda_vide');
+}
+
+const DEBUG = window.location.search.includes('debug');
+// ?affichage = écran d'affichage (Raspberry Pi en portrait) : mise en page compacte pour tenir sur une hauteur.
+// ?radio est gardé comme alias (anciennes adresses).
+const PARAMS_URL = new URLSearchParams(window.location.search);
+const ECRAN = PARAMS_URL.has('affichage') || PARAMS_URL.has('radio');
+if (ECRAN) document.body.classList.add('ecran');
+const dbg = [];
+function log(...args) {
+  const msg = args.map(a => typeof a==='object'?JSON.stringify(a,null,2):String(a)).join(' ');
+  dbg.push(msg);
+  if (DEBUG) {
+    const p = document.getElementById('debug-panel');
+    p.classList.add('visible');
+    p.textContent = dbg.join('\n');
+    p.scrollTop = p.scrollHeight;
+  }
+}
+
+// ══════════════════════════════════════════
+//  AUTH
+// ══════════════════════════════════════════
+// Le mot de passe est vérifié par le serveur (acces.php), qui pose un cookie valable un an.
+async function essayerAcces(mdp) {
+  try {
+    const r = await fetch('acces.php', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ mdp }) });
+    return (await r.json()).ok === true;
+  } catch(e) { return false; }
+}
+
+async function initAuth() {
+  if (!CFG.protege || CFG.ok) { grantAccess(); return; }
+  // Lien automatique (?ecran=…) ou ancien format (?motdepasse)
+  const params = new URLSearchParams(window.location.search);
+  const essais = [];
+  if (params.get('ecran')) essais.push(params.get('ecran'));
+  window.location.search.slice(1).split('&').forEach(t => { if (t && !t.includes('=') && !['debug','radio','affichage'].includes(t)) essais.push(decodeURIComponent(t)); });
+  for (const t of essais) {
+    if (await essayerAcces(t)) {
+      history.replaceState(null, '', window.location.pathname + (ECRAN ? '?affichage' : '') + (DEBUG ? (ECRAN ? '&' : '?') + 'debug' : ''));
+      await loadConfig(); grantAccess(); return;
+    }
+  }
+  document.getElementById('lockscreen').classList.add('visible');
+  document.getElementById('pw-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkPassword(); });
+  setTimeout(() => document.getElementById('pw-input').focus(), 100);
+}
+
+async function checkPassword() {
+  const input = document.getElementById('pw-input');
+  if (await essayerAcces(input.value)) { await loadConfig(); grantAccess(); return; }
+  const el = document.getElementById('pw-error');
+  el.textContent = 'Mot de passe incorrect.';
+  input.value = ''; input.focus();
+  setTimeout(() => { el.textContent = '' }, 2500);
+}
+
+function grantAccess() {
+  document.getElementById('lockscreen').classList.remove('visible');
+  document.getElementById('app').classList.add('visible');
+  startApp();
+}
+
+// ══════════════════════════════════════════
+//  UTILS DATE
+// ══════════════════════════════════════════
+const JOURS = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
+const MOIS  = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+
+function todayStr(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
+function pad(n){return String(n).padStart(2,'0')}
+function fmtHM(d){return `${pad(d.getHours())}:${pad(d.getMinutes())}`}
+
+function updateClock() {
+  const n = new Date();
+  document.getElementById('datetime').textContent =
+    `${JOURS[n.getDay()]} ${n.getDate()} ${MOIS[n.getMonth()]} ${n.getFullYear()}`;
+  document.getElementById('clock').textContent = n.toLocaleTimeString('fr-FR');
+}
+
+function setStatus(txt,cls){
+  document.getElementById('status').className=cls||'';
+  document.getElementById('status-text').textContent=txt;
+}
+
+// ══════════════════════════════════════════
+//  SYNC CHECKS
+// ══════════════════════════════════════════
+let syncOnline=false, isSaving=false, checks={};
+
+async function loadChecks(){
+  try{
+    const r=await fetch('sync.php?action=checks&date='+todayStr(),{cache:'no-store',signal:AbortSignal.timeout(5000)});
+    if(r.ok){const d=await r.json();checks=d.checks||{};syncOnline=true;log('Sync checks OK: '+Object.keys(checks).length);return;}
+  }catch(e){log('sync.php indispo, fallback localStorage');}
+  try{const all=JSON.parse(localStorage.getItem(LS_CHK)||'{}');checks=all[todayStr()]||{};}catch(e){checks={};}
+}
+
+async function saveCheck(key,checked){
+  if(checked)checks[key]=true;else delete checks[key];
+  try{const all=JSON.parse(localStorage.getItem(LS_CHK)||'{}');all[todayStr()]=checks;localStorage.setItem(LS_CHK,JSON.stringify(all));}catch(e){}
+  if(syncOnline){
+    isSaving=true;
+    try{await fetch('sync.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'checks',date:todayStr(),key,checked}),signal:AbortSignal.timeout(5000)});}catch(e){}
+    isSaving=false;
+  }
+}
+
+function ck(date,name,time){return time?`${date}_${time}_${name}`:`${date}_${name}`}
+
+function startSyncPolling(){
+  setInterval(async()=>{
+    if(!syncOnline||isSaving)return;
+    try{
+      const r=await fetch('sync.php?action=checks&date='+todayStr(),{cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if(!r.ok)return;
+      const d=await r.json();const nc=d.checks||{};
+      if(!isSaving&&JSON.stringify(nc)!==JSON.stringify(checks)){
+        checks=nc;log('Sync: changement distant');updateCheckboxesDOM();
+        Object.keys(activeNotifs).forEach(evKey=>{
+          const parts=evKey.split('_');const checkKey=Object.keys(nc).find(k=>k.includes(parts.slice(0,-1).join('_')));
+          if(checkKey&&nc[checkKey])dismissNotif(evKey);
+        });
+      }
+    }catch(e){}
+  },30000);
+}
+
+function updateCheckboxesDOM(){
+  const todayISO=todayStr();
+  document.querySelectorAll('.ev').forEach(div=>{
+    const cb=div.querySelector('input[type=checkbox]');
+    if(!cb||!cb.dataset.key)return;
+    const isChecked=!!checks[cb.dataset.key];
+    cb.checked=isChecked;div.classList.toggle('checked',isChecked);
+  });
+  try{const all=JSON.parse(localStorage.getItem(LS_CHK)||'{}');all[todayISO]=checks;localStorage.setItem(LS_CHK,JSON.stringify(all));}catch(e){}
+}
+
+// ══════════════════════════════════════════
+//  PARSE ICS
+// ══════════════════════════════════════════
+function unfold(raw){return raw.replace(/\r\n/g,'\n').replace(/\r/g,'\n').replace(/\n[ \t]/g,'')}
+function getProp(block,key){const re=new RegExp(`(?:^|\\n)${key}(?:;[^:]*)?:([^\\n]+)`,'i');const m=block.match(re);return m?m[1].trim():null}
+function parseICSDate(s){
+  if(!s)return null;
+  const d=s.replace(/[^0-9T]/g,'');
+  try{
+    if(d.length<=8)return new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8));
+    const p=[+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8),+d.slice(9,11)||0,+d.slice(11,13)||0,+d.slice(13,15)||0];
+    // « Z » final = heure UTC (invitations externes) → convertie en heure locale
+    if(/Z\s*$/i.test(s))return new Date(Date.UTC(...p));
+    return new Date(...p);
+  }catch(e){return null}
+}
+function isAllDay(rawVal){if(!rawVal)return false;return rawVal.replace(/[^0-9T]/g,'').length<=8}
+function decodeICS(s){if(!s)return '';return s.replace(/\\n/g,'\n').replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\\\/g,'\\').trim()}
+function overlaps(s,e,ds,de){return s<de&&e>ds}
+function addUniq(arr,seen,ev){const k=ev.summary.toLowerCase()+'_'+ev.start.getTime();if(!seen.has(k)){seen.add(k);arr.push(ev);}}
+
+function expandRRule(start,end,rruleStr,dayStart,dayEnd){
+  const results=[];
+  try{
+    const freq=(rruleStr.match(/FREQ=(\w+)/)||[])[1];
+    const intv=parseInt((rruleStr.match(/INTERVAL=(\d+)/)||['','1'])[1]);
+    const untilS=(rruleStr.match(/UNTIL=([^;]+)/)||[])[1];
+    const countN=parseInt((rruleStr.match(/COUNT=(\d+)/)||['','0'])[1])||0;
+    const bydayS=(rruleStr.match(/BYDAY=([^;]+)/)||[])[1];
+    const untilDt=untilS?parseICSDate(untilS):null;
+    const DAY_MAP={SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6};
+    const allowed=bydayS?bydayS.split(',').map(d=>DAY_MAP[d.replace(/[-\d]/g,'')]).filter(d=>d!==undefined):null;
+    const dur=end-start;
+    let cur=new Date(start),count=0,iter=0;
+    if(freq==='WEEKLY'&&allowed&&allowed.length>0){
+      cur=new Date(start);
+      while(cur<dayEnd&&iter++<10000){
+        if(untilDt&&cur>untilDt)break;if(countN&&count>=countN)break;
+        const day=cur.getDay();
+        if(allowed.includes(day)){if(cur>=dayStart&&cur<dayEnd){results.push([new Date(cur),new Date(cur.getTime()+dur)]);count++;}}
+        cur.setDate(cur.getDate()+1);
+      }
+      return results;
+    }
+    while(iter++<5000){
+      if(untilDt&&cur>untilDt)break;if(countN&&count>=countN)break;
+      if(cur>=dayStart&&cur<dayEnd){if(!allowed||allowed.includes(cur.getDay())){results.push([new Date(cur),new Date(cur.getTime()+dur)]);count++;}}
+      if(cur>=dayEnd&&results.length)break;
+      const prev=cur.getTime();
+      if(freq==='DAILY')cur.setDate(cur.getDate()+intv);
+      else if(freq==='WEEKLY')cur.setDate(cur.getDate()+7*intv);
+      else if(freq==='MONTHLY')cur.setMonth(cur.getMonth()+intv);
+      else if(freq==='YEARLY')cur.setFullYear(cur.getFullYear()+intv);
+      else break;
+      if(cur.getTime()===prev)break;if(cur>dayEnd&&!results.length)break;
+    }
+  }catch(e){log('expandRRule error:',e.message)}
+  return results;
+}
+
+function parseBlock(blk){
+  const dtsRaw=getProp(blk,'DTSTART');const dteRaw=getProp(blk,'DTEND');
+  if(!dtsRaw)return null;
+  return{uid:getProp(blk,'UID')||'',summary:decodeICS(getProp(blk,'SUMMARY')||''),
+    description:decodeICS(getProp(blk,'DESCRIPTION')||''),
+    start:parseICSDate(dtsRaw),end:dteRaw?parseICSDate(dteRaw):parseICSDate(dtsRaw),allDay:isAllDay(dtsRaw)};
+}
+
+function parseICS(raw){
+  const text=unfold(raw);
+  const today=new Date();today.setHours(0,0,0,0);
+  const tomorrow=new Date(today);tomorrow.setDate(tomorrow.getDate()+1);
+  log(`=== PARSE ICS — ${today.toDateString()} ===`);
+  const events=[],seen=new Set(),modified={};
+  const blocks=[],re=/BEGIN:VEVENT([\s\S]*?)END:VEVENT/g;let m;
+  while((m=re.exec(text))!==null)blocks.push(m[1]);
+  log(`Blocs VEVENT : ${blocks.length}`);
+  blocks.forEach(blk=>{
+    const recId=getProp(blk,'RECURRENCE-ID');
+    if(recId){const uid=getProp(blk,'UID')||'';const dt=parseICSDate(recId);if(dt)modified[uid+'_'+dt.getTime()]=parseBlock(blk);}
+  });
+  blocks.forEach((blk,i)=>{
+    if(getProp(blk,'RECURRENCE-ID'))return;
+    const summary=decodeICS(getProp(blk,'SUMMARY')||'');
+    const uid=getProp(blk,'UID')||'';
+    const dtsRaw=getProp(blk,'DTSTART');const dteRaw=getProp(blk,'DTEND');const rrule=getProp(blk,'RRULE');
+    log(`\n[${i}] ${summary}`);
+    if(!dtsRaw){log('  → ignoré');return;}
+    const motIgnore=(CFG.mots_ignores||[]).find(m=>m&&summary.toLowerCase().includes(String(m).toLowerCase()));
+    if(motIgnore){log('  → ignoré ('+motIgnore+')');return;}
+    const start=parseICSDate(dtsRaw);const end=dteRaw?parseICSDate(dteRaw):new Date(start);const allDay=isAllDay(dtsRaw);
+    if(!start||!end){log('  → date invalide');return;}
+    if(rrule){
+      const occs=expandRRule(start,end,rrule,today,tomorrow);
+      occs.forEach(([s,e])=>{const mk=uid+'_'+s.getTime();const ev=modified[mk]||{uid,summary,description:decodeICS(getProp(blk,'DESCRIPTION')||''),start:s,end:e,allDay};addUniq(events,seen,ev);});
+    } else {
+      if(overlaps(start,end,today,tomorrow))addUniq(events,seen,{uid,summary,description:decodeICS(getProp(blk,'DESCRIPTION')||''),start,end,allDay});
+    }
+  });
+  log(`=== RÉSULTAT : ${events.length} événement(s) ===`);
+  events.sort((a,b)=>a.start-b.start).forEach(e=>log(`  ${fmtHM(e.start)} ${e.summary}`));
+  return events;
+}
+
+// ══════════════════════════════════════════
+//  ÉVÉNEMENTS SPÉCIAUX (JSON local)
+// ══════════════════════════════════════════
+let specialEvents = [];
+
+async function loadSpecialEvents() {
+  try {
+    const r = await fetch('evenements_speciaux.php', { cache:'no-store', signal:AbortSignal.timeout(5000) });
+    if (!r.ok) return;
+    const d = await r.json();
+    specialEvents = d.events || [];
+    log('Événements spéciaux : ' + specialEvents.length);
+  } catch(e) {
+    log('evenements_speciaux.php indispo : ' + e.message);
+    specialEvents = [];
+  }
+}
+
+function getTodaySpecials() {
+  const today = todayStr();
+  return specialEvents.filter(ev => {
+    return ev.debut <= today && ev.fin >= today;
+  });
+}
+
+// ══════════════════════════════════════════
+//  RENDU
+// ══════════════════════════════════════════
+let lastEvents=[], countdown=0, timer=null;
+
+function renderAll(events) {
+  lastEvents = events;
+  checkNewTodos(events);
+  const content   = document.getElementById('content');
+  content.innerHTML = '';
+  const now = new Date(), todayISO = todayStr();
+
+  const normal=[], todos=[], done=[];
+  events.forEach(ev=>{
+    if(aPrefixe(ev.summary,CFG.prefixes.a_faire))todos.push(ev);
+    else if(aPrefixe(ev.summary,CFG.prefixes.fait))done.push(ev);
+    else normal.push(ev);
+  });
+
+  const alldays = normal.filter(ev=>ev.allDay);
+  const timed   = normal.filter(ev=>!ev.allDay);
+
+  // Agenda vide : on l'indique, mais on affiche quand même les événements spéciaux et les replays
+  document.getElementById('no-ev').style.display=(!alldays.length&&!timed.length&&!todos.length&&!done.length)?'':'none';
+
+  // ── Événements spéciaux ──
+  const specials = CFG.modules.evenements ? getTodaySpecials() : [];
+  if (specials.length > 0) {
+    content.appendChild(mkSec(lib('speciaux'),'special-t'));
+    specials.forEach(ev => content.appendChild(mkSpecialCard(ev)));
+  }
+
+  if(alldays.length){
+    const secAday=document.createElement('div');secAday.className='aday-section';
+    alldays.forEach(ev=>secAday.appendChild(mkEv(ev,'aday-top',now)));
+    content.appendChild(secAday);
+  }
+  if(todos.length){
+    content.appendChild(mkSec(lib('a_faire'),'todo-t'));
+    todos.forEach(ev=>content.appendChild(mkEv(stripLabel(ev),'todo',now)));
+  }
+  if(done.length){
+    content.appendChild(mkSec(lib('faits'),'done-t'));
+    done.forEach(ev=>content.appendChild(mkEv(stripLabel(ev),'done',now)));
+  }
+  if(timed.length){
+    content.appendChild(mkSec(lib('programme'),''));
+    timed.forEach(ev=>content.appendChild(mkEv(ev,'normal',now)));
+  }
+  mkReplays(content, todayISO);
+}
+
+// « todo: Titre », « TODO : Titre » : le mot-clé est reconnu sans tenir compte des majuscules ni de l'espace avant « : »
+function normPrefixe(p){return String(p||'').toLowerCase().replace(/\s+:/,':').trim()}
+function aPrefixe(s,p){p=normPrefixe(p);if(!p)return false;return String(s).toLowerCase().replace(/^(\S+)\s+:/,'$1:').startsWith(p)}
+function stripLabel(ev){const s=ev.summary;return{...ev,summary:s.includes(':')?s.slice(s.indexOf(':')+1).trim():s}}
+function mkSec(t,c){const d=document.createElement('div');d.className='sec '+c;d.textContent=t;return d}
+
+function mkSpecialCard(ev) {
+  const card = document.createElement('div');
+  card.className = 'special-card';
+  const inner = document.createElement('div');
+  inner.className = 'special-inner';
+
+  const body = document.createElement('div');
+  body.className = 'special-body';
+  body.innerHTML = `
+    <div class="special-label">${escHtml(lib('speciaux'))}</div>
+    <div class="special-title">${escHtml(ev.titre)}</div>
+    ${ev.description ? `<div class="special-desc">${escHtml(ev.description)}</div>` : ''}
+  `;
+
+  inner.appendChild(body);
+
+  if (ev.image) {
+    const qrCol = document.createElement('div');
+    qrCol.className = 'special-qr';
+    qrCol.title = 'Agrandir le QR code';
+    qrCol.innerHTML = `
+      <div>
+        <img src="${escHtml(ev.image)}" alt="QR Code ${escHtml(ev.titre)}">
+        <div class="special-qr-label">Scanner</div>
+      </div>
+    `;
+    qrCol.addEventListener('click', () => openQRLightbox(ev.image, ev.titre));
+    inner.appendChild(qrCol);
+  }
+
+  card.appendChild(inner);
+  return card;
+}
+
+function mkEv(ev, cat, now) {
+  const todayISO=todayStr();
+  const evTime=ev.allDay?'':fmtHM(ev.start);
+  const key=ck(todayISO,ev.summary,evTime);
+  const isChecked=!!checks[key];
+
+  const div=document.createElement('div');div.className='ev';
+  let cls='',time='';
+  if(cat==='todo'){cls='todo';}
+  else if(cat==='done'){cls='done';}
+  else if(cat==='aday-top'){cls='aday-top';time='🗓 Journée entière';}
+  else if(ev.allDay){cls='aday';time='Journée entière';}
+  else{const isPast=ev.end<now;cls=isPast?'past':'fut';time=`${fmtHM(ev.start)} – ${fmtHM(ev.end)}`;}
+  div.classList.add(cls);
+  if(isChecked)div.classList.add('checked');
+
+  const inner=document.createElement('div');inner.className='ev-inner';
+
+  if(cat!=='done'){
+    const cbCol=document.createElement('label');cbCol.className='ev-cb-col';
+    cbCol.title=isChecked?lib('coche'):lib('cocher');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=isChecked;cb.dataset.key=key;
+    cb.addEventListener('change',()=>{
+      saveCheck(key,cb.checked);div.classList.toggle('checked',cb.checked);
+      cbCol.title=cb.checked?lib('coche'):lib('cocher');
+      onEventChecked(ev.summary+'_'+ev.start.getTime(),cb.checked);
+    });
+    cbCol.appendChild(cb);inner.appendChild(cbCol);
+  }
+
+  const body=document.createElement('div');body.className='ev-body';
+  if(time){const t=document.createElement('div');t.className='ev-time';t.textContent=time;body.appendChild(t);}
+  const s=document.createElement('div');s.className='ev-sum';s.textContent=ev.summary;body.appendChild(s);
+  if(ev.description&&cat!=='done'){
+    const d=document.createElement('div');d.className='ev-desc';d.textContent=ev.description;body.appendChild(d);
+  }
+  inner.appendChild(body);div.appendChild(inner);
+  return div;
+}
+
+// ══════════════════════════════════════════
+//  QR LIGHTBOX
+// ══════════════════════════════════════════
+function openQRLightbox(imgSrc, title) {
+  document.getElementById('qr-lb-img').src = imgSrc;
+  document.getElementById('qr-lb-title').textContent = title;
+  document.getElementById('qr-lightbox').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeQRLightbox() {
+  document.getElementById('qr-lightbox').classList.remove('open');
+  document.getElementById('qr-lb-img').src = '';
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeQRLightbox(); });
+
+// ══════════════════════════════════════════
+//  REPLAYS
+// ══════════════════════════════════════════
+async function fetchReplays(container, todayISO) {
+  container.appendChild(mkSec(CFG.replays_titre||'🎧 Replays','rep-t'));
+  const loading=document.createElement('div');
+  loading.style.cssText='color:var(--muted);font-size:13px;padding:8px 0';
+  loading.textContent='Chargement des replays…';container.appendChild(loading);
+  try{
+    const r=await fetch('proxy.php?action=replays&date='+todayISO,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const data=await r.json();loading.remove();
+    if(data.last_fetch){
+      const info=document.createElement('div');info.style.cssText='color:var(--muted);font-size:11px;margin-bottom:7px';
+      const d=new Date(data.last_fetch+'Z');info.textContent='Mis à jour : '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+      container.appendChild(info);
+    }
+    if(!data.emissions?.length){
+      const msg=document.createElement('div');msg.style.cssText='color:var(--muted);font-size:13px';
+      msg.textContent=data.error||'Aucune émission configurée.';container.appendChild(msg);return;
+    }
+    const ok=data.emissions.filter(e=>e.ecoutable===true).length;const tot=data.emissions.length;
+    const ctr=document.createElement('div');ctr.id='rep-ctr';
+    const col=ok===tot?'var(--green)':ok===0?'var(--red)':'var(--orange)';
+    const sp=document.createElement('span');sp.style.color=col;
+    sp.textContent=lib('compteur').replace('{n}',ok).replace('{total}',tot);ctr.appendChild(sp);
+    container.appendChild(ctr);
+    data.emissions.forEach(em=>{
+      let statut=em.ecoutable===true?'ok':em.ecoutable===false?'nok':'unk';
+      if(em.statut==='PARTIEL')statut='partial';
+      const row=document.createElement('div');row.className='rep-row '+statut;
+      const badge=document.createElement('span');badge.className='rep-status '+statut;
+      const okn=em.ecoutables||0;
+      if(statut==='ok'||em.statut==='PARTIEL'){badge.textContent=okn>1?`▶ ${okn}`:lib('dispo');badge.className='rep-status ok';}
+      else if(statut==='nok'){badge.textContent=lib('indispo');}
+      else{badge.textContent=em.statut==='FICHIER MANQUANT'?'⚠ MANQUANT':em.statut==='FORMAT INCONNU'?'⚠ FORMAT':'? INCONNU';}
+      const titre=document.createElement('span');titre.className='rep-titre';titre.textContent=em.titre;
+      row.appendChild(badge);row.appendChild(titre);container.appendChild(row);
+    });
+    if(data.error){const warn=document.createElement('div');warn.style.cssText='color:var(--orange);font-size:11px;margin-top:5px';warn.textContent='⚠ '+data.error;container.appendChild(warn);}
+  }catch(e){loading.textContent='Erreur replays : '+e.message;log('fetchReplays: '+e.message);}
+}
+function mkReplays(container,todayISO){if(CFG.modules.replays)fetchReplays(container,todayISO);}
+
+// ══════════════════════════════════════════
+//  FETCH ICS
+// ══════════════════════════════════════════
+async function tryFetch(url,timeout=14000){
+  const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),timeout);
+  try{const r=await fetch(url,{cache:'no-store',signal:ctrl.signal});clearTimeout(t);
+    if(!r.ok)throw new Error('HTTP '+r.status);return await r.text();}
+  catch(e){clearTimeout(t);throw e;}
+}
+
+async function fetchCalendar(){
+  setStatus('Chargement…','');let text=null,source='';
+  // 1) Proxy local (proxy.php côté serveur) : pas de CORS, pas de limite de requêtes,
+  //    c'est la source la plus fiable puisqu'elle tourne sur notre propre serveur.
+  try{log('Proxy local...');const t=await tryFetch('proxy.php?action=ics',20000);if(t&&t.includes('BEGIN:VCALENDAR')){text=t;source='local';log('proxy local OK');}}catch(e){log('proxy local échec:',e.message);}
+  if(text&&text.includes('BEGIN:VCALENDAR')){
+    log(`Source : ${source}`);
+    try{localStorage.setItem(LS_CACHE,text);}catch(e){}
+    const evs=parseICS(text);
+    await loadSpecialEvents();
+    setStatus('Connecté','ok');renderAll(evs);
+  } else {
+    log('Toutes les sources ont échoué');
+    let cached=null;try{cached=localStorage.getItem(LS_CACHE);}catch(e){}
+    if(cached&&cached.includes('BEGIN:VCALENDAR')){setStatus('Hors ligne — cache','cache');const evs=parseICS(cached);if(evs.length)renderAll(evs);}
+    else if(lastEvents.length){setStatus('Hors ligne','offline');}
+    else{setStatus('Erreur réseau','offline');}
+  }
+  resetCountdown();
+}
+
+function resetCountdown(){
+  countdown=REFRESH/1000;if(timer)clearInterval(timer);
+  timer=setInterval(()=>{
+    countdown--;
+    const m=Math.floor(countdown/60),s=countdown%60;
+    document.getElementById('next-ref').textContent=`Prochain rechargement : ${m}m${pad(s)}s`;
+    if(countdown<=0){clearInterval(timer);fetchCalendar();}
+  },1000);
+}
+
+// ══════════════════════════════════════════
+//  START
+// ══════════════════════════════════════════
+async function startApp(){
+  await loadChecks();
+  await loadSpecialEvents();
+  updateClock();setInterval(updateClock,1000);
+  if(!CFG.modules.chat)document.getElementById('chat-section').style.display='none';
+  fetchCalendar();startSyncPolling();if(CFG.modules.chat)startChatPolling();
+  setTimeout(rechargerSiEnLigne,2*60*60*1000);
+}
+
+// Rechargement complet toutes les 2 h, seulement si le serveur répond : sinon le navigateur
+// resterait bloqué sur sa page d'erreur (le Pi ne la quitte pas tout seul). On réessaie chaque minute.
+async function rechargerSiEnLigne(){
+  try{const r=await fetch('reglages.php',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(r.ok){location.reload();return;}}catch(e){}
+  log('Rechargement reporté : serveur injoignable');
+  setTimeout(rechargerSiEnLigne,60*1000);
+}
+
+// ══════════════════════════════════════════
+//  NOTIFICATIONS NOUVEAUX ÉVÉNEMENTS
+// ══════════════════════════════════════════
+let knownTodoKeys=null;
+const activeNotifs={};
+
+function getEventKeys(events){return events.map(ev=>ev.summary+'_'+ev.start.getTime()).sort().join('|')}
+
+function checkNewTodos(events){
+  const current=getEventKeys(events);
+  if(knownTodoKeys===null){knownTodoKeys=current;return;}
+  if(current!==knownTodoKeys){
+    const oldSet=new Set(knownTodoKeys.split('|').filter(Boolean));
+    const newItems=events.filter(ev=>!oldSet.has(ev.summary+'_'+ev.start.getTime()));
+    if(newItems.length>0){
+      newItems.forEach(ev=>{
+        const s=ev.summary.trim();const pa=String(CFG.prefixes.alerte||'');if(!pa||!s.toLowerCase().startsWith(pa.toLowerCase()))return;
+        const clean=s.slice(pa.length).trim();const evKey=ev.summary+'_'+ev.start.getTime();
+        const checkKey=ck(todayStr(),ev.summary,ev.allDay?'':fmtHM(ev.start));
+        if(!checks[checkKey])showNotif(evKey,'Nouvel événement : '+clean);
+      });
+    }
+    knownTodoKeys=current;
+  }
+}
+
+function showNotif(key,text){
+  if(activeNotifs[key])return;
+  const container=document.getElementById('notif-container');
+  const div=document.createElement('div');div.className='notif-line';div.dataset.key=key;
+  div.innerHTML=`<span>🔔 ${escHtml(text)}</span><span style="opacity:.6">✕</span>`;
+  div.onclick=()=>dismissNotif(key);container.appendChild(div);
+  activeNotifs[key]=div;updateNotifPadding();
+}
+
+function dismissNotif(key){
+  if(activeNotifs[key]){activeNotifs[key].remove();delete activeNotifs[key];updateNotifPadding();}
+}
+
+function updateNotifPadding(){
+  const h=document.getElementById('notif-container').offsetHeight;
+  document.getElementById('app').style.paddingTop=h>0?(h+4)+'px':'';
+}
+
+function onEventChecked(key,checked){if(checked)dismissNotif(key);}
+
+// ══════════════════════════════════════════
+//  CHAT
+// ══════════════════════════════════════════
+const LS_AUTHOR = "cal_chat_author";
+let chatOpen=true,chatLastTs=0,chatAuthor='';
+const chatVus=new Set();
+try{chatAuthor=localStorage.getItem(LS_AUTHOR)||'';}catch(e){}
+
+function getChatAuthor(){
+  const inp=document.getElementById('chat-author');
+  if(inp&&inp.value.trim()&&inp.value.trim()!==chatAuthor){chatAuthor=inp.value.trim();try{localStorage.setItem(LS_AUTHOR,chatAuthor);}catch(e){}}
+  return chatAuthor;
+}
+
+function toggleChat(){
+  chatOpen=!chatOpen;const body=document.getElementById('chat-body');
+  body.classList.toggle('open',chatOpen);
+  document.getElementById('chat-arrow').textContent=chatOpen?'▼':'▶';
+  if(chatOpen){const author=getChatAuthor()||chatAuthor;if(author)markSeen(author);hideChatBadge();loadMessages(true);setTimeout(()=>document.getElementById('chat-text')?.focus(),100);}
+}
+
+async function loadMessages(appendOnly=false){
+  try{
+    const url=`chat.php?action=messages${chatLastTs>0?'&since='+chatLastTs:''}`;
+    const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)return;
+    const d=await r.json();if(!d.messages?.length){if(!appendOnly&&!chatLastTs)renderMessages([],false);return;}
+    chatLastTs=Math.max(...d.messages.map(m=>m.ts));renderMessages(d.messages,appendOnly||chatLastTs>0);
+  }catch(e){}
+}
+
+function renderMessages(msgs,append=false){
+  const container=document.getElementById('chat-msgs');const empty=document.getElementById('chat-empty');
+  if(!append){container.innerHTML='';chatVus.clear();}
+  msgs=msgs.filter(m=>!chatVus.has(m.id));msgs.forEach(m=>chatVus.add(m.id)); // deux chargements en même temps : pas de doublon
+  if(!msgs.length&&!append){if(!container.children.length)empty.style.display='';return;}
+  empty.style.display='none';
+  const author=getChatAuthor()||chatAuthor;
+  msgs.forEach(msg=>{
+    const isOwn=msg.author.toLowerCase()===author.toLowerCase();
+    const div=document.createElement('div');div.className='cmsg'+(isOwn?' own':'');
+    div.innerHTML=`<div class="cmsg-meta ${isOwn?'own':''}"><span class="cmsg-author">${escHtml(msg.author)}</span> — ${escHtml(msg.date)} à ${escHtml(msg.heure)}</div><div class="cmsg-text">${escHtml(msg.message)}</div>`;
+    container.appendChild(div);
+  });
+  container.scrollTop=container.scrollHeight;
+}
+
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+async function sendMessage(){
+  const author=getChatAuthor();const textInp=document.getElementById('chat-text');const message=textInp?.value.trim();
+  if(!author){alert('Entrez votre prénom !');document.getElementById('chat-author').focus();return;}
+  if(!message)return;
+  try{
+    const r=await fetch('chat.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send',author,message}),signal:AbortSignal.timeout(5000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);textInp.value='';hideChatBadge();chatLastTs=0;await loadMessages();
+  }catch(e){alert('Erreur envoi : '+e.message);}
+}
+
+async function markSeen(author){if(!author)return;try{await fetch('chat.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'seen',user:author}),signal:AbortSignal.timeout(3000)});}catch(e){}}
+
+function showChatBadge(count){const badge=document.getElementById('chat-badge');badge.textContent=count>9?'9+':String(count);badge.classList.add('visible');badge.onclick=e=>{e.stopPropagation();const a=getChatAuthor()||chatAuthor;if(a)markSeen(a);hideChatBadge();};}
+function hideChatBadge(){document.getElementById('chat-badge').classList.remove('visible');}
+
+async function checkChatNotif(){
+  const author=chatAuthor;if(!author)return;
+  try{const r=await fetch(`chat.php?action=unseen&user=${encodeURIComponent(author)}`,{cache:'no-store',signal:AbortSignal.timeout(4000)});if(!r.ok)return;const d=await r.json();if(d.count>0){showChatBadge(d.count);await loadMessages(true);}else hideChatBadge();}catch(e){}
+}
+
+function startChatPolling(){
+  document.getElementById('chat-body').classList.add('open');
+  document.getElementById('chat-arrow').textContent='▼';
+  document.getElementById('chat-text')?.addEventListener('keydown',e=>{if(e.key==='Enter')sendMessage();});
+  loadMessages(false);
+  const inp=document.getElementById('chat-author');if(inp&&chatAuthor)inp.value=chatAuthor;
+  setInterval(()=>{checkChatNotif();loadMessages(true);},20000);
+  checkChatNotif();
+}
+
+function onChatClick(){
+  if(!document.getElementById('chat-badge').classList.contains('visible'))return;
+  const author=getChatAuthor()||chatAuthor;if(author)markSeen(author);hideChatBadge();
+}
+
+loadConfig().finally(initAuth);
+</script>
+</body>
+</html>

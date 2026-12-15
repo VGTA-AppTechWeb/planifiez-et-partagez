@@ -1,0 +1,14 @@
+# Réglages de l'écran d'affichage. À copier en ~/calendrier-ecran.conf puis adapter.
+
+# Adresse de l'écran : le lien automatique créé dans l'admin (section « Accès de l'écran »),
+# avec ?affichage pour la mise en page portrait.
+URL="https://calendrier.example.org/?affichage&ecran=COLLER_ICI_LE_JETON"
+
+# Navigateur : chromium (Raspberry Pi OS récent) ou midori (anciens Pi Zero)
+NAVIGATEUR="chromium"
+
+# Heure de rechargement complet de la page chaque jour (00 à 23, vide = jamais)
+HEURE_RECHARGE="13"
+
+# Journal
+LOG="$HOME/calendrier-ecran.log"

@@ -1,0 +1,19 @@
+# Apache : protections du dossier du calendrier (voir le README, section « Sécurité », pour Nginx).
+Options -Indexes
+
+# Fichiers jamais servis : réglages, scripts internes, journaux, documentation, fichiers cachés
+<FilesMatch "^(config\.php|config\.exemple\.php|_.*\.php|.*\.(log|md|json|sh|lock|key|conf|exemple)|\..*)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Dossiers internes (et dossier de données s'il a été placé ici par erreur)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(outils|sources|exemple|pi|docs|calendrier-donnees|donnees)(/|$) - [F,L]
+</IfModule>
