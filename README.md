@@ -333,6 +333,10 @@ Calendrier écran est un logiciel libre distribué sous licence **GNU Affero Gen
 modifiée en ligne à d'autres personnes, vous devez publier vos modifications sous la même licence.
 Les éléments tiers inclus (bibliothèque QR code sous licence MIT) sont listés dans [NOTICE](NOTICE).
 
+## Soutenir le projet
+
+Cet outil vous est utile ? Vous pouvez soutenir son développement sur [Ko-fi](https://ko-fi.com/vgta1).
+
 ---
 
 <sub>Projet publié par [AppTech](https://apptech.fr).</sub>
