@@ -1,7 +1,9 @@
 # Calendrier écran
 
+**⬇️ [Télécharger la dernière version](https://github.com/VGTA-AppTechWeb/calendrier-ecran/releases/latest)** (fichier `.zip` prêt à installer)
+
 Un écran d'équipe qui affiche **les rendez-vous du jour** d'un agenda partagé (lien `.ics` : Outlook, Google Agenda,
-Nextcloud…), avec les **tâches à faire**, l'état des **replays / podcasts** du jour, un **chat d'équipe** et des
+Nextcloud…), avec les **tâches à faire**, l'état des **replays / podcasts** du jour, un **chat local** et des
 **événements mis en avant avec un QR code**. Pensé pour un écran vertical piloté par un Raspberry Pi, il marche
 aussi sur ordinateur et sur téléphone.
 
@@ -59,7 +61,7 @@ l'administration. L'interface est en français.
 ### A. Hébergement PHP classique
 
 1. **Copiez le dossier** du calendrier sur votre hébergement, par exemple `calendrier-ecran/`
-   (téléchargement de l'archive du dépôt, ou `git clone`).
+   (fichier `.zip` de la [dernière version](https://github.com/VGTA-AppTechWeb/calendrier-ecran/releases/latest), ou `git clone`).
 
    Le plus sûr est que l'adresse du calendrier pointe **directement** sur ce dossier (un sous-domaine comme
    `ecran.votre-site.fr` dont la racine est `calendrier-ecran/`) : le dossier des données, créé **à côté**, est
