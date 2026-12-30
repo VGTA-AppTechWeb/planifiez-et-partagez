@@ -8,7 +8,6 @@ $ok = acces_ok();
 $out = ['titre' => $c['titre'], 'protege' => acces_protege(), 'ok' => $ok];
 if ($ok) $out += [
     'rafraichissement' => max(1, (int)$c['rafraichissement']),
-    'replays_titre'    => $c['replays_titre'],
     'modules'          => $c['modules'],
     'libelles'         => $c['libelles'],
     'prefixes'         => $c['prefixes'],

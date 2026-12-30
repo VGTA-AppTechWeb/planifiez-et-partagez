@@ -2,13 +2,14 @@
 # recharger.sh — Recharge la page du calendrier (touche F5), ou (re)lance le navigateur en plein écran.
 #   ./recharger.sh            → recharge (relance le navigateur s'il est absent)
 #   ./recharger.sh demarrer   → relance le navigateur
-# Peut aussi être appelé par cron :  0 13 * * * $HOME/calendrier-ecran/pi/recharger.sh
-CONF="${CALENDRIER_CONF:-$HOME/calendrier-ecran.conf}"
-[ -f "$CONF" ] || { echo "Fichier de réglages introuvable : $CONF" >&2; exit 1; }
+# Peut aussi être appelé par cron :  0 13 * * * $HOME/planifiez-et-partagez/pi/recharger.sh
+CONF="${CALENDRIER_CONF:-$HOME/planifiez-et-partagez.conf}"
+[ -f "$CONF" ] || CONF="$HOME/calendrier-ecran.conf"   # ancien nom, avant le 30/12/2026
+[ -f "$CONF" ] || { echo "Fichier de réglages introuvable : $HOME/planifiez-et-partagez.conf" >&2; exit 1; }
 # shellcheck source=/dev/null
 . "$CONF"
 NAVIGATEUR="${NAVIGATEUR:-chromium}"
-LOG="${LOG:-$HOME/calendrier-ecran.log}"
+LOG="${LOG:-$HOME/planifiez-et-partagez.log}"
 export DISPLAY="${DISPLAY:-:0}"
 
 demarrer() {

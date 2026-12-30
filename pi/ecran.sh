@@ -7,19 +7,20 @@
 #  3. Recharge la page une fois par jour à l'heure choisie
 #  4. Si le serveur du calendrier ne répond pas, attend qu'il revienne avant de recharger
 #
-# Installation (voir le README, section « Raspberry Pi ») :
-#  cp calendrier-ecran.conf.exemple ~/calendrier-ecran.conf   (puis adapter URL et NAVIGATEUR)
+# Installation :
+#  cp planifiez-et-partagez.conf.exemple ~/planifiez-et-partagez.conf   (puis adapter URL et NAVIGATEUR)
 #  chmod +x ecran.sh recharger.sh
-#  crontab -e  →  @reboot sleep 30 && $HOME/calendrier-ecran/pi/ecran.sh
+#  crontab -e  →  @reboot sleep 30 && $HOME/planifiez-et-partagez/pi/ecran.sh
 # Outils nécessaires : curl, xdotool (sudo apt install xdotool)
 # ══════════════════════════════════════════════════════════════════════════════
 
-CONF="${CALENDRIER_CONF:-$HOME/calendrier-ecran.conf}"
-[ -f "$CONF" ] || { echo "Fichier de réglages introuvable : $CONF" >&2; exit 1; }
+CONF="${CALENDRIER_CONF:-$HOME/planifiez-et-partagez.conf}"
+[ -f "$CONF" ] || CONF="$HOME/calendrier-ecran.conf"   # ancien nom, avant le 30/12/2026
+[ -f "$CONF" ] || { echo "Fichier de réglages introuvable : $HOME/planifiez-et-partagez.conf" >&2; exit 1; }
 # shellcheck source=/dev/null
 . "$CONF"
 NAVIGATEUR="${NAVIGATEUR:-chromium}"
-LOG="${LOG:-$HOME/calendrier-ecran.log}"
+LOG="${LOG:-$HOME/planifiez-et-partagez.log}"
 export DISPLAY="${DISPLAY:-:0}"
 DOSSIER="$(cd "$(dirname "$0")" && pwd)"
 

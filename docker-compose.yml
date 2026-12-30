@@ -1,11 +1,11 @@
-# Calendrier en Docker :  docker compose up -d --build   puis  http://localhost:8080/
+# Planifiez & Partagez en Docker :  docker compose up -d --build   puis  http://localhost:8080/
 # Avant le premier lancement : cp config.exemple.php config.php, puis réglez le mot de passe de l'admin
 # (php outils/mot-de-passe.php, ou docker compose run --rm calendrier php outils/mot-de-passe.php).
 # Après une modification de config.php ou une mise à jour du code : docker compose up -d --build
 services:
   calendrier:
     build: .
-    image: calendrier-ecran
+    image: planifiez-et-partagez
     ports:
       - "8080:80"            # derrière un proxy HTTPS (Caddy, Traefik…), vous pouvez retirer cette ligne
     environment:
@@ -13,17 +13,6 @@ services:
     volumes:
       - donnees:/var/www/calendrier-donnees   # données hors de la racine web
     restart: unless-stopped
-
-  # Facultatif : récupérer les replays toutes les 15 min au lieu d'une fois par heure (taches_auto).
-  # Décommentez ce service et mettez 'taches_auto' => false dans config.php.
-  # replays:
-  #   image: calendrier-ecran
-  #   user: www-data
-  #   volumes:
-  #     - donnees:/var/www/calendrier-donnees
-  #   entrypoint: ["sh", "-c", "while true; do php /var/www/html/_replays.php; sleep 900; done"]
-  #   depends_on: [calendrier]
-  #   restart: unless-stopped
 
 volumes:
   donnees:

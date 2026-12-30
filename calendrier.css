@@ -70,8 +70,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:16
 .sec.todo-t::after{background:var(--red-dim)}
 .sec.done-t{color:var(--green)}
 .sec.done-t::after{background:var(--green-dim)}
-.sec.rep-t{color:var(--blue)}
-.sec.rep-t::after{background:var(--blue-dim)}
 .sec.special-t{color:var(--yellow)}
 .sec.special-t::after{background:var(--yellow-dim)}
 
@@ -169,29 +167,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:16
 .ev.checked .ev-time,.ev.past.checked .ev-time{color:#3a8a5a}
 .ev.checked .ev-cb-col,.ev.past.checked .ev-cb-col{background:rgba(61,220,132,.06)}
 
-/* ══ REPLAYS ══ */
-.rep-row{
-  display:flex;align-items:center;gap:10px;padding:8px 13px;
-  background:var(--surface);border:1px solid var(--border);border-left-width:4px;
-  margin-bottom:4px;border-radius:0 var(--radius) var(--radius) 0;
-}
-.rep-status{font-size:11px;font-weight:bold;padding:2px 8px;border-radius:20px;flex-shrink:0;white-space:nowrap;letter-spacing:.06em}
-.rep-status.ok    {background:#082010;color:var(--green);border:1px solid #0a3018}
-.rep-status.nok   {background:#200808;color:var(--red);border:1px solid #3d1010}
-.rep-status.partial{background:#201000;color:var(--orange);border:1px solid #3d2000}
-.rep-status.unk   {background:var(--surface2);color:var(--muted);border:1px solid var(--border)}
-.rep-titre{font-size:16px;flex:1}
-.rep-heure{font-size:12px;color:var(--muted);flex-shrink:0;min-width:42px;text-align:right}
-.rep-row.nok    {border-left-color:var(--red)}
-.rep-row.ok     {border-left-color:var(--green)}
-.rep-row.partial{border-left-color:var(--orange)}
-
-#rep-ctr{
-  font-size:17px;font-weight:bold;color:var(--blue);
-  margin-bottom:7px;padding:8px 13px;
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  display:flex;justify-content:space-between;align-items:center
-}
 .clr-btn{font-size:11px;color:var(--muted);cursor:pointer;border:1px solid var(--border);
   padding:2px 8px;border-radius:3px;font-family:var(--font);background:none;letter-spacing:.06em}
 .clr-btn:hover{color:var(--text);border-color:var(--border3)}

@@ -1,12 +1,12 @@
 <?php
-// Socle du calendrier : réglages d'installation (config.php), réglages modifiables depuis l'admin
+// Socle de Planifiez & Partagez : réglages d'installation (config.php), réglages modifiables depuis l'admin
 // (config.json dans le dossier des données), lecture-écriture des JSON sous verrou, adresse IP, chemins.
 if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
 
 ini_set('display_errors', '0'); // les erreurs vont dans le journal du serveur, jamais au navigateur
 
 const CAL_RACINE  = __DIR__;
-const CAL_VERSION = '1.0.0';
+const CAL_VERSION = '1.1.0';
 
 /** Réglages d'installation : config.php (copie de config.exemple.php), sinon valeurs par défaut. */
 function cal_install(): array {
@@ -18,8 +18,7 @@ function cal_install(): array {
         'admin_mdp_hash'      => '',
         'admin_entete'        => '',
         'proxys_de_confiance' => [],
-        'taches_auto'         => true,
-        'user_agent'          => 'calendrier-ecran/' . CAL_VERSION . ' (logiciel libre, AGPL-3.0)',
+        'user_agent'          => 'planifiez-et-partagez/' . CAL_VERSION . ' (logiciel libre, AGPL-3.0)',
     ];
     $f = __DIR__ . '/config.php';
     $lu = is_file($f) ? include $f : [];
@@ -33,7 +32,6 @@ date_default_timezone_set(in_array(cal_install()['fuseau'], timezone_identifiers
 
 define('CAL_DATA', cal_install()['dossier_donnees']);
 const CAL_CONFIG  = CAL_DATA . '/config.json';
-const CAL_REPLAYS = CAL_DATA . '/replays';
 
 /** Crée le dossier des données et ses protections (au cas où il serait placé dans la racine web). */
 function cal_preparer_donnees(): bool {
@@ -62,21 +60,16 @@ function cal_libelles_defaut(): array {
         'programme'     => '📅 Programme du jour',
         'cocher'        => 'Marquer comme fait',
         'coche'         => 'Fait ✅',
-        'dispo'         => '▶ DISPO',
-        'indispo'       => '✕ INDISPO',
-        'compteur'      => '{n} disponible(s) sur {total}',
         'agenda_vide'   => "Aucun événement aujourd'hui.",
     ];
 }
 
 function cal_defaults(): array {
     return [
-        'titre'            => 'Calendrier du jour',
+        'titre'            => 'Planifiez & Partagez',
         'ics_url'          => '',
         'rafraichissement' => 2,
-        'replays_titre'    => '🎧 Replays',
-        'modules'          => ['replays' => true, 'chat' => true, 'evenements' => true],
-        'emissions'        => [],
+        'modules'          => ['chat' => true, 'evenements' => true],
         'libelles'         => cal_libelles_defaut(),
         'prefixes'         => ['a_faire' => 'todo:', 'fait' => 'ok:', 'alerte' => '!'],
         'mots_ignores'     => [],
@@ -87,11 +80,9 @@ function cal_config(): array {
     $d = cal_defaults();
     $c = is_file(CAL_CONFIG) ? json_decode((string)file_get_contents(CAL_CONFIG), true) : null;
     if (!is_array($c)) return $d;
-    $c = array_merge($d, $c);
-    foreach (['modules', 'libelles', 'prefixes'] as $k) $c[$k] = array_merge($d[$k], (array)$c[$k]);
+    $c = array_intersect_key(array_merge($d, $c), $d);   // un réglage d'une ancienne version est ignoré
+    foreach (['modules', 'libelles', 'prefixes'] as $k) $c[$k] = array_intersect_key(array_merge($d[$k], (array)$c[$k]), $d[$k]);
     $c['mots_ignores'] = array_values(array_filter(array_map('strval', (array)$c['mots_ignores'])));
-    foreach ($c['emissions'] as &$em) $em['source'] = cal_source_valide($em['source'] ?? '', (string)($em['url'] ?? ''));
-    unset($em);
     return $c;
 }
 
@@ -100,23 +91,22 @@ function cal_config_save(array $c): bool {
     return file_put_contents(CAL_CONFIG, json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX) !== false;
 }
 
-/** Types de source des replays (un fichier par type dans sources/). */
-const CAL_SOURCES = [
-    'rss' => 'Flux RSS / podcast',
-    'ici' => 'Page ici.fr (exemple)',
-];
-
-/** Type de source d'une émission ; sans réglage : « ici » pour une page ici.fr, sinon « rss ». */
-function cal_source_valide(string $source, string $url): string {
-    if (isset(CAL_SOURCES[$source])) return $source;
-    return preg_match('#^https?://(www\.)?ici\.fr/#i', $url) ? 'ici' : 'rss';
-}
-
-/** Nom de fichier stable pour la page téléchargée d'une émission. */
-function cal_fichier_emission(string $nom): string {
-    $s = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $nom) ?: $nom;
-    $s = trim(strtolower(preg_replace('/[^a-z0-9]+/i', '-', $s)), '-');
-    return CAL_REPLAYS . '/' . ($s ?: md5($nom)) . '.html';
+/** Télécharge une adresse avec le User-Agent réglé dans config.php. */
+function cal_telecharger(string $url, int $delai = 20): array {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+        CURLOPT_TIMEOUT => $delai, CURLOPT_ENCODING => '',
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+        CURLOPT_USERAGENT  => (string)cal_install()['user_agent'],
+        CURLOPT_HTTPHEADER => ['Accept: text/calendar,*/*;q=0.8',
+                               'Accept-Language: fr-FR,fr;q=0.9'],
+    ]);
+    $data = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err  = curl_error($ch);
+    curl_close($ch);
+    return ['data' => is_string($data) ? $data : '', 'code' => $code, 'err' => $err];
 }
 
 /** Lit un fichier JSON des données (tableau vide s'il manque ou s'il est illisible). */
@@ -238,41 +228,4 @@ function cal_fichier_public(string $rel): string {
 function cal_fichier_depuis_lien(string $lien): string {
     parse_str((string)parse_url($lien, PHP_URL_QUERY), $q);
     return cal_fichier_public((string)($q['f'] ?? ''));
-}
-
-// ── Tâches automatiques (sans cron) ─────────────────────────────────────────
-
-/**
- * Envoie la réponse au navigateur, puis lance les tâches de fond si la dernière série date de plus d'une heure
- * (réglage taches_auto). Les tâches ne retardent donc jamais l'écran.
- */
-function cal_repondre_puis_taches(string $corps): void {
-    $lancer = cal_install()['taches_auto'] && cal_taches_dues();
-    if (!$lancer) { echo $corps; return; }
-    ignore_user_abort(true);
-    header('Content-Length: ' . strlen($corps));
-    header('Connection: close');
-    echo $corps;
-    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-    else { while (ob_get_level()) ob_end_flush(); flush(); }
-    cal_lancer_taches();
-}
-
-const CAL_TACHES = CAL_DATA . '/taches.json';
-
-function cal_taches_dues(): bool {
-    return time() - (int)(cal_json_lire(CAL_TACHES)['derniere'] ?? 0) >= 3600;
-}
-
-/** Lance les tâches (récupération des replays), une seule fois à la fois. */
-function cal_lancer_taches(string $origine = 'auto'): void {
-    $verrou = fopen(CAL_DATA . '/taches.lock', 'c');
-    if (!$verrou || !flock($verrou, LOCK_EX | LOCK_NB)) return; // déjà en cours
-    if ($origine === 'auto' && !cal_taches_dues()) { flock($verrou, LOCK_UN); return; }
-    cal_json_maj(CAL_TACHES, function (&$t) use ($origine) { $t['derniere'] = time(); $t['origine'] = $origine; });
-    set_time_limit(300);
-    require_once __DIR__ . '/_replays.php';
-    cal_recuperer_replays();
-    flock($verrou, LOCK_UN);
-    fclose($verrou);
 }

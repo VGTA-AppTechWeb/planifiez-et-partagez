@@ -118,7 +118,7 @@ $today = date('Y-m-d');
 <link rel="apple-touch-icon" href="../assets/icone-180.png"/>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Événements — Admin</title>
+<title>Événements — Planifiez &amp; Partagez</title>
 <style>
 /* ── RESET & VARS ── */
 :root {

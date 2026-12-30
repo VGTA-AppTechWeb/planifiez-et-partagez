@@ -1,4 +1,4 @@
-# Apache : protections du dossier du calendrier (voir le README, section « Sécurité », pour Nginx).
+# Apache : protections du dossier du calendrier (pour Nginx : https://apptech.fr/outils/planifiez-et-partagez/documentation/installation).
 Options -Indexes
 
 # Fichiers jamais servis : réglages, scripts internes, journaux, documentation, fichiers cachés
@@ -15,5 +15,5 @@ Options -Indexes
 # Dossiers internes (et dossier de données s'il a été placé ici par erreur)
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteRule ^(outils|sources|exemple|pi|docs|calendrier-donnees|donnees)(/|$) - [F,L]
+  RewriteRule ^(outils|exemple|pi|docs|calendrier-donnees|donnees)(/|$) - [F,L]
 </IfModule>

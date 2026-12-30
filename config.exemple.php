@@ -1,7 +1,7 @@
 <?php
-// Réglages d'installation du calendrier.
+// Réglages d'installation de Planifiez & Partagez.
 // Copiez ce fichier en config.php (il n'est jamais publié : voir .gitignore), puis adaptez-le.
-// Tout le reste (agenda, émissions, textes, accès de l'écran) se règle dans l'admin : <adresse du calendrier>/admin/
+// Tout le reste (agenda, textes, accès de l'écran) se règle dans l'admin : <adresse du calendrier>/admin/
 if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(404); exit; }
 
 return [
@@ -29,11 +29,7 @@ return [
     // Exemples : ['127.0.0.1'], ['172.16.0.0/12'] (réseaux Docker), ['10.0.0.0/8', '192.168.0.0/16']
     'proxys_de_confiance' => [],
 
-    // Tâches automatiques (récupération des replays) lancées par l'outil lui-même, au plus une fois par heure,
-    // quand un écran est ouvert. Mettez false si vous utilisez un cron (voir le README).
-    'taches_auto' => true,
-
-    // User-Agent envoyé aux sites des émissions et à l'agenda. Restez honnête : nom du logiciel, et si possible
-    // une adresse de contact, par exemple 'calendrier-ecran/1.0 (+https://www.exemple.org/contact)'.
-    'user_agent' => 'calendrier-ecran/1.0 (logiciel libre, AGPL-3.0)',
+    // User-Agent envoyé au serveur de l'agenda. Restez honnête : nom du logiciel, et si possible
+    // une adresse de contact, par exemple 'planifiez-et-partagez/1.1 (+https://www.exemple.org/contact)'.
+    'user_agent' => 'planifiez-et-partagez/1.1 (logiciel libre, AGPL-3.0)',
 ];

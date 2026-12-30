@@ -1,9 +1,7 @@
 <?php
 // proxy.php
 // ?action=ics                 → l'agenda .ics (lien réglé dans l'admin, ou fichier agenda.ics du dossier de données)
-// ?action=replays&date=…      → état des replays du jour ; lance ensuite les tâches automatiques si elles sont dues
 require_once __DIR__ . '/_config.php';
-require_once __DIR__ . '/_replays.php';
 acces_exiger();
 header('Cache-Control: no-store, no-cache');
 
@@ -34,13 +32,6 @@ if ($action === 'ics') {
     file_put_contents($cache, $res['data'], LOCK_EX);
     file_put_contents($cache . '.url', $cle);
     echo $res['data'];
-    exit;
-}
-
-if ($action === 'replays') {
-    header('Content-Type: application/json; charset=utf-8');
-    $date = cal_date(is_string($_GET['date'] ?? null) ? $_GET['date'] : '') ?: date('Y-m-d');
-    cal_repondre_puis_taches(json_encode(cal_etat_replays($date), JSON_UNESCAPED_UNICODE));
     exit;
 }
 

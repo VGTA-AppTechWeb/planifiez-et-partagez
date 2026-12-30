@@ -1,4 +1,4 @@
-# Réglages de l'écran d'affichage. À copier en ~/calendrier-ecran.conf puis adapter.
+# Réglages de l'écran d'affichage. À copier en ~/planifiez-et-partagez.conf puis adapter.
 
 # Adresse de l'écran : le lien automatique créé dans l'admin (section « Accès de l'écran »),
 # avec ?affichage pour la mise en page portrait.
@@ -11,4 +11,4 @@ NAVIGATEUR="chromium"
 HEURE_RECHARGE="13"
 
 # Journal
-LOG="$HOME/calendrier-ecran.log"
+LOG="$HOME/planifiez-et-partagez.log"

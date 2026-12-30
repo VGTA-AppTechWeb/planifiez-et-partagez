@@ -1,4 +1,4 @@
-# Image du calendrier : PHP 8.3 + Apache (curl, mbstring, iconv, fileinfo, simplexml sont déjà inclus)
+# Image de Planifiez & Partagez : PHP 8.3 + Apache (curl, mbstring, fileinfo sont déjà inclus)
 FROM php:8.3-apache
 
 # Réglages PHP : erreurs dans le journal, jamais à l'écran ; envois de fichiers jusqu'à 12 Mo

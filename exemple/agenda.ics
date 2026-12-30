@@ -1,18 +1,18 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//calendrier-ecran//jeu de demonstration//FR
+PRODID:-//planifiez-et-partagez//jeu de demonstration//FR
 CALSCALE:GREGORIAN
 X-WR-CALNAME:Agenda de démonstration
 BEGIN:VEVENT
-UID:demo-journee.calendrier-ecran.example
+UID:demo-journee.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART;VALUE=DATE:20250101
 DTEND;VALUE=DATE:20250102
 RRULE:FREQ=DAILY
-SUMMARY:Semaine portes ouvertes du studio
+SUMMARY:Semaine portes ouvertes de l'atelier
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-reunion.calendrier-ecran.example
+UID:demo-reunion.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART:20250101T083000
 DTEND:20250101T090000
@@ -21,49 +21,49 @@ SUMMARY:Réunion d'équipe
 DESCRIPTION:Salle de réunion\, point sur la journée
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-interview.calendrier-ecran.example
+UID:demo-visite.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART:20250101T100000
 DTEND:20250101T110000
 RRULE:FREQ=DAILY
-SUMMARY:Interview : association des jardins partagés
-DESCRIPTION:Studio B. Préparer deux micros et le casque invité.
+SUMMARY:Visite : association des jardins partagés
+DESCRIPTION:Salle B. Préparer dix chaises et le plan du site.
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-journal.calendrier-ecran.example
+UID:demo-livraison.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART:20250101T120000
 DTEND:20250101T123000
 RRULE:FREQ=DAILY
-SUMMARY:Journal de midi
+SUMMARY:Livraison du matériel
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-magazine.calendrier-ecran.example
+UID:demo-atelier.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART:20250101T140000
 DTEND:20250101T153000
 RRULE:FREQ=DAILY
-SUMMARY:Enregistrement du magazine culture
-DESCRIPTION:Invités : la compagnie de théâtre du quartier
+SUMMARY:Atelier découverte
+DESCRIPTION:Groupe de huit personnes
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-programmation.calendrier-ecran.example
+UID:demo-planning.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART:20250101T170000
 DTEND:20250101T180000
 RRULE:FREQ=DAILY
-SUMMARY:Point programmation de la semaine
+SUMMARY:Point planning de la semaine
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-todo1.calendrier-ecran.example
+UID:demo-todo1.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART;VALUE=DATE:20250101
 DTEND;VALUE=DATE:20250102
 RRULE:FREQ=DAILY
-SUMMARY:todo: Préparer le conducteur de demain
+SUMMARY:todo: Préparer le planning de demain
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-todo2.calendrier-ecran.example
+UID:demo-todo2.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART;VALUE=DATE:20250101
 DTEND;VALUE=DATE:20250102
@@ -71,7 +71,7 @@ RRULE:FREQ=DAILY
 SUMMARY:todo: Mettre en ligne les photos de l'atelier
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-ok.calendrier-ecran.example
+UID:demo-ok.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART;VALUE=DATE:20250101
 DTEND;VALUE=DATE:20250102
@@ -79,7 +79,7 @@ RRULE:FREQ=DAILY
 SUMMARY:ok: Envoyer le programme de la semaine
 END:VEVENT
 BEGIN:VEVENT
-UID:demo-cache.calendrier-ecran.example
+UID:demo-cache.planifiez-et-partagez.example
 DTSTAMP:20250101T000000Z
 DTSTART;VALUE=DATE:20250101
 DTEND;VALUE=DATE:20250102

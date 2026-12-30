@@ -6,7 +6,7 @@
 <link rel="icon" type="image/png" href="assets/icone-32.png"/>
 <link rel="apple-touch-icon" href="assets/icone-180.png"/>
 <link rel="manifest" href="assets/site.webmanifest"/>
-<title>Calendrier du Jour</title>
+<title>Planifiez &amp; Partagez</title>
 <link rel="stylesheet" href="calendrier.css"/>
 </head>
 <body>
@@ -71,15 +71,15 @@
 //  CONFIG
 // ══════════════════════════════════════════
 // Réglages chargés depuis reglages.php (modifiables dans l'admin : admin/)
-let CFG = { titre:'Calendrier du jour', protege:false, ok:true, rafraichissement:2, replays_titre:'🎧 Replays',
-            modules:{ replays:true, chat:true, evenements:true }, libelles:{},
+let CFG = { titre:'Planifiez & Partagez', protege:false, ok:true, rafraichissement:2,
+            modules:{ chat:true, evenements:true }, libelles:{},
             prefixes:{ a_faire:'todo:', fait:'ok:', alerte:'!' }, mots_ignores:[] };
 const LIB_DEFAUT = { chat:"💬 Messages de l'équipe", speciaux:'⭐ Événement spécial', a_faire:'📝 À faire', faits:'✅ Faits',
-  programme:'📅 Programme du jour', cocher:'Marquer comme fait', coche:'Fait ✅', dispo:'▶ DISPO', indispo:'✕ INDISPO',
-  compteur:'{n} disponible(s) sur {total}', agenda_vide:"Aucun événement aujourd'hui." };
+  programme:'📅 Programme du jour', cocher:'Marquer comme fait', coche:'Fait ✅',
+  agenda_vide:"Aucun événement aujourd'hui." };
 function lib(k){ return (CFG.libelles && CFG.libelles[k]) || LIB_DEFAUT[k] || ''; }
 let REFRESH  = 2 * 60 * 1000;
-const LS_CHK    = "cal_replays_checks";
+const LS_CHK    = "cal_checks";
 const LS_CACHE  = "cal_ics_cache";
 const LS_CFG    = "cal_config_cache";
 
@@ -386,7 +386,7 @@ function renderAll(events) {
   const alldays = normal.filter(ev=>ev.allDay);
   const timed   = normal.filter(ev=>!ev.allDay);
 
-  // Agenda vide : on l'indique, mais on affiche quand même les événements spéciaux et les replays
+  // Agenda vide : on l'indique, mais on affiche quand même les événements spéciaux
   document.getElementById('no-ev').style.display=(!alldays.length&&!timed.length&&!todos.length&&!done.length)?'':'none';
 
   // ── Événements spéciaux ──
@@ -413,7 +413,6 @@ function renderAll(events) {
     content.appendChild(mkSec(lib('programme'),''));
     timed.forEach(ev=>content.appendChild(mkEv(ev,'normal',now)));
   }
-  mkReplays(content, todayISO);
 }
 
 // « todo: Titre », « TODO : Titre » : le mot-clé est reconnu sans tenir compte des majuscules ni de l'espace avant « : »
@@ -511,50 +510,6 @@ function closeQRLightbox() {
   document.body.style.overflow = '';
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeQRLightbox(); });
-
-// ══════════════════════════════════════════
-//  REPLAYS
-// ══════════════════════════════════════════
-async function fetchReplays(container, todayISO) {
-  container.appendChild(mkSec(CFG.replays_titre||'🎧 Replays','rep-t'));
-  const loading=document.createElement('div');
-  loading.style.cssText='color:var(--muted);font-size:13px;padding:8px 0';
-  loading.textContent='Chargement des replays…';container.appendChild(loading);
-  try{
-    const r=await fetch('proxy.php?action=replays&date='+todayISO,{cache:'no-store',signal:AbortSignal.timeout(20000)});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    const data=await r.json();loading.remove();
-    if(data.last_fetch){
-      const info=document.createElement('div');info.style.cssText='color:var(--muted);font-size:11px;margin-bottom:7px';
-      const d=new Date(data.last_fetch+'Z');info.textContent='Mis à jour : '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-      container.appendChild(info);
-    }
-    if(!data.emissions?.length){
-      const msg=document.createElement('div');msg.style.cssText='color:var(--muted);font-size:13px';
-      msg.textContent=data.error||'Aucune émission configurée.';container.appendChild(msg);return;
-    }
-    const ok=data.emissions.filter(e=>e.ecoutable===true).length;const tot=data.emissions.length;
-    const ctr=document.createElement('div');ctr.id='rep-ctr';
-    const col=ok===tot?'var(--green)':ok===0?'var(--red)':'var(--orange)';
-    const sp=document.createElement('span');sp.style.color=col;
-    sp.textContent=lib('compteur').replace('{n}',ok).replace('{total}',tot);ctr.appendChild(sp);
-    container.appendChild(ctr);
-    data.emissions.forEach(em=>{
-      let statut=em.ecoutable===true?'ok':em.ecoutable===false?'nok':'unk';
-      if(em.statut==='PARTIEL')statut='partial';
-      const row=document.createElement('div');row.className='rep-row '+statut;
-      const badge=document.createElement('span');badge.className='rep-status '+statut;
-      const okn=em.ecoutables||0;
-      if(statut==='ok'||em.statut==='PARTIEL'){badge.textContent=okn>1?`▶ ${okn}`:lib('dispo');badge.className='rep-status ok';}
-      else if(statut==='nok'){badge.textContent=lib('indispo');}
-      else{badge.textContent=em.statut==='FICHIER MANQUANT'?'⚠ MANQUANT':em.statut==='FORMAT INCONNU'?'⚠ FORMAT':'? INCONNU';}
-      const titre=document.createElement('span');titre.className='rep-titre';titre.textContent=em.titre;
-      row.appendChild(badge);row.appendChild(titre);container.appendChild(row);
-    });
-    if(data.error){const warn=document.createElement('div');warn.style.cssText='color:var(--orange);font-size:11px;margin-top:5px';warn.textContent='⚠ '+data.error;container.appendChild(warn);}
-  }catch(e){loading.textContent='Erreur replays : '+e.message;log('fetchReplays: '+e.message);}
-}
-function mkReplays(container,todayISO){if(CFG.modules.replays)fetchReplays(container,todayISO);}
 
 // ══════════════════════════════════════════
 //  FETCH ICS

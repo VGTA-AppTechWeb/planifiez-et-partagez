@@ -1,13 +1,7 @@
 {
-    "titre": "Calendrier de démonstration",
+    "titre": "Planifiez & Partagez (démonstration)",
     "ics_url": "",
     "rafraichissement": 2,
-    "replays_titre": "🎧 Replays",
-    "modules": { "replays": true, "chat": true, "evenements": true },
-    "emissions": [
-        { "nom": "Le magazine du matin", "url": "https://podcasts.example.org/magazine-du-matin.xml", "source": "rss", "jours": [1, 2, 3, 4, 5, 6, 7] },
-        { "nom": "Journal de midi", "url": "https://podcasts.example.org/journal-de-midi.xml", "source": "rss", "jours": [1, 2, 3, 4, 5, 6, 7] },
-        { "nom": "Chronique jardin", "url": "https://podcasts.example.org/chronique-jardin.xml", "source": "rss", "jours": [1, 2, 3, 4, 5, 6, 7] }
-    ],
+    "modules": { "chat": true, "evenements": true },
     "mots_ignores": ["congés"]
 }

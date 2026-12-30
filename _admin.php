@@ -132,19 +132,19 @@ function admin_style(): string {
 function admin_page_fermee(): void {
     $config = is_file(CAL_RACINE . '/config.php');
     echo '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-       . '<meta name="robots" content="noindex,nofollow"><title>Administration fermée</title>' . admin_style() . '</head><body><div class="carte">'
+       . '<meta name="robots" content="noindex,nofollow"><title>Administration fermée — Planifiez &amp; Partagez</title>' . admin_style() . '</head><body><div class="carte">'
        . '<h1>🔒 Administration fermée</h1><p>Aucun mot de passe d’administration n’est réglé : par sécurité, l’administration reste fermée.</p>'
        . '<ol>' . ($config ? '' : '<li>Copiez <code>config.exemple.php</code> en <code>config.php</code> (dans le dossier du calendrier).</li>')
        . '<li>Sur le serveur, lancez <pre>php outils/mot-de-passe.php</pre>(avec Docker : <code>docker compose run --rm calendrier php outils/mot-de-passe.php</code>).</li>'
        . '<li>Collez la ligne obtenue dans <code>config.php</code>, à la place de <code>\'admin_mdp_hash\' =&gt; \'\'</code>.</li>'
        . '<li>Rechargez cette page (avec Docker, relancez d’abord <code>docker compose up -d --build</code>).</li></ol>'
-       . '<p>Plus de détails : section « Premier lancement » du README.</p></div></body></html>';
+       . '<p>Plus de détails : <a href="https://apptech.fr/outils/planifiez-et-partagez/documentation/installation">documentation, page Installation</a>.</p></div></body></html>';
 }
 
 function admin_page_connexion(string $erreur): void {
     echo '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-       . '<meta name="robots" content="noindex,nofollow"><title>Connexion — administration</title>' . admin_style() . '</head><body>'
-       . '<form class="carte" method="post"><h1>⚙️ Administration du calendrier</h1>'
+       . '<meta name="robots" content="noindex,nofollow"><title>Connexion — Planifiez &amp; Partagez</title>' . admin_style() . '</head><body>'
+       . '<form class="carte" method="post"><h1>⚙️ Planifiez &amp; Partagez</h1>'
        . ($erreur !== '' ? '<p class="err">' . e($erreur) . '</p>' : '')
        . '<label for="mdp">Mot de passe</label><input type="password" id="mdp" name="mdp_admin" autocomplete="current-password" required autofocus>'
        . admin_csrf_champ() . '<button>Se connecter</button></form></body></html>';

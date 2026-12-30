@@ -1,21 +1,18 @@
 <?php
-// Administration du calendrier : réglages, accès de l'écran, replays, textes, chat, événements.
+// Administration de Planifiez & Partagez : réglages, accès de l'écran, textes, chat, événements.
 // Protégée par le mot de passe d'admin (config.php) ou, en option, par un portail SSO (voir _admin.php).
 require __DIR__ . '/../_admin.php';
-require __DIR__ . '/../_replays.php';
 admin_exiger();
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
 
-const JOURS = [1 => 'Lun', 2 => 'Mar', 3 => 'Mer', 4 => 'Jeu', 5 => 'Ven', 6 => 'Sam', 7 => 'Dim'];
 const CHAT_FILE = CAL_DATA . '/chat_messages.json';
 const SEEN_FILE = CAL_DATA . '/chat_seen.json';
 const SPECIAUX  = CAL_DATA . '/evenements_speciaux.json';
 const TEXTES = [
     'chat' => 'Titre du chat', 'speciaux' => 'Titre des événements spéciaux', 'programme' => 'Titre du programme du jour',
     'a_faire' => 'Titre des tâches à faire', 'faits' => 'Titre des tâches faites', 'cocher' => 'Bulle de la case à cocher',
-    'coche' => 'Bulle de la case cochée', 'dispo' => 'Replay disponible', 'indispo' => 'Replay indisponible',
-    'compteur' => 'Compteur des replays ({n} et {total})', 'agenda_vide' => 'Agenda vide',
+    'coche' => 'Bulle de la case cochée', 'agenda_vide' => 'Agenda vide',
 ];
 
 /**
@@ -66,8 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'general':
             $ics = $p('ics_url');
             if ($ics !== '' && !preg_match('#^https?://#i', $ics)) { $msg = 'Le lien .ics doit commencer par http:// ou https://'; $sauver = false; break; }
-            $c['titre']            = mb_substr($p('titre'), 0, 80) ?: 'Calendrier du jour';
-            $c['replays_titre']    = mb_substr($p('replays_titre'), 0, 80) ?: '🎧 Replays';
+            $c['titre']            = mb_substr($p('titre'), 0, 80) ?: 'Planifiez & Partagez';
             $c['ics_url']          = $ics;
             $c['rafraichissement'] = max(1, min(60, (int)$p('rafraichissement')));
             $msg = 'Réglages enregistrés.'; $ancre = '#general';
@@ -105,27 +101,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Textes enregistrés.'; $ancre = '#textes';
             break;
 
-        case 'emissions':
-            $liste = [];
-            foreach ((array)($_POST['em'] ?? []) as $em) {
-                $nom = trim((string)($em['nom'] ?? '')); $url = trim((string)($em['url'] ?? ''));
-                if ($nom === '' || isset($em['supprimer'])) continue;
-                if (!preg_match('#^https?://#i', $url)) { $msg = "Lien invalide pour « $nom »."; $sauver = false; break 2; }
-                $jours = array_values(array_intersect(array_map('intval', (array)($em['jours'] ?? [])), array_keys(JOURS)));
-                $liste[] = ['nom' => mb_substr($nom, 0, 80), 'url' => $url, 'source' => cal_source_valide((string)($em['source'] ?? ''), $url), 'jours' => $jours];
-            }
-            $c['emissions'] = $liste;
-            $msg = count($liste) . ' émission(s) enregistrée(s). Pensez à « Récupérer maintenant » pour les nouvelles.'; $ancre = '#replays';
-            break;
-
-        case 'recuperer':
-            $sauver = false;
-            cal_json_maj(CAL_TACHES, function (&$t) { $t['derniere'] = time(); $t['origine'] = 'admin'; });
-            $r = cal_recuperer_replays();
-            $ok = count(array_filter($r, fn($x) => $x === 'ok'));
-            $msg = "Replays récupérés : $ok/" . count($r) . '.'; $ancre = '#replays';
-            break;
-
         case 'vider_chat':
             $sauver = false;
             file_put_contents(CHAT_FILE, '[]', LOCK_EX);
@@ -143,13 +118,10 @@ $msg      = (string)($_SESSION['msg'] ?? '');
 $lienNeuf = (string)($_SESSION['lien_neuf'] ?? '');
 unset($_SESSION['msg'], $_SESSION['lien_neuf']);
 $chat     = cal_json_lire(CHAT_FILE);
-$last     = cal_json_lire(CAL_REPLAYS . '/last_fetch.json');
 $speciaux = array_values(array_filter(cal_json_lire(SPECIAUX), fn($ev) => ($ev['fin'] ?? '') >= date('Y-m-d')));
-$dernier  = !empty($last['timestamp']) ? (new DateTime($last['timestamp'] . 'Z'))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('d/m/Y à H:i') : 'jamais';
 $hashes   = acces_hashes();
 $verif    = verifier_donnees_web();
 $ecriture = is_writable(CAL_DATA);
-$taches   = cal_json_lire(CAL_TACHES);
 $deco     = admin_lien_deconnexion();
 ?>
 <!doctype html>
@@ -158,7 +130,7 @@ $deco     = admin_lien_deconnexion();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Gestion — <?= e($c['titre']) ?></title>
+<title>Administration — <?= e($c['titre']) ?></title>
 <link rel="icon" type="image/png" href="../assets/icone-32.png">
 <style>
   :root{color-scheme:dark;--fond:#0e1116;--carte:#161b22;--carte2:#1c222c;--ligne:#2a313c;--texte:#e6ebf2;--doux:#8d97a6;--bleu:#4f9cf9;--vert:#3fb950;--rouge:#f85149;--orange:#d29922}
@@ -187,15 +159,7 @@ $deco     = admin_lien_deconnexion();
   .interrupteurs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px}
   .inter{display:flex;align-items:center;gap:10px;background:var(--carte2);border:1px solid var(--ligne);border-radius:10px;padding:12px;color:var(--texte);font-size:.95rem;flex-direction:row;min-width:0}
   .inter input{width:18px;height:18px}
-  table{width:100%;border-collapse:collapse;font-size:.9rem}
-  th{text-align:left;color:var(--doux);font-weight:500;padding:6px;border-bottom:1px solid var(--ligne)}
-  td{padding:6px;border-bottom:1px solid var(--ligne);vertical-align:middle}
-  td.jours{white-space:nowrap}
-  .jour{display:inline-flex;flex:none;min-width:0;flex-direction:column;align-items:center;gap:2px;font-size:.7rem;color:var(--doux);margin-right:4px}
-  th.c-nom{width:26%} th.c-jours{width:230px} th.c-etat{width:70px} th.c-sup{width:50px}
-  .etat{font-size:.8rem;white-space:nowrap}
   .ok{color:var(--vert)} .ko{color:var(--rouge)}
-  .nouveau td{background:rgba(79,156,249,.05)}
   .copie{display:flex;gap:8px}
   .copie input{font-family:ui-monospace,monospace;font-size:.82rem}
   ul.evs{list-style:none;padding:0;margin:0 0 14px}
@@ -213,14 +177,13 @@ $deco     = admin_lien_deconnexion();
   .grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}
   .grille label{min-width:0}
   code{background:var(--fond);border:1px solid var(--ligne);border-radius:6px;padding:1px 5px;font-size:.85rem}
-  @media (max-width:760px){table,tbody,tr,td{display:block;width:100%} thead{display:none} tr{border:1px solid var(--ligne);border-radius:10px;padding:8px;margin-bottom:10px} td{border:none}}
 </style>
 <body>
 <header>
   <div class="tete">
-    <h1>⚙️ Gestion du calendrier</h1>
+    <h1>⚙️ Planifiez &amp; Partagez</h1>
     <nav>
-      <a href="#general">Réglages</a><a href="#acces">Accès</a><a href="#affichage">Affichage</a><a href="#replays">Replays</a>
+      <a href="#general">Réglages</a><a href="#acces">Accès</a><a href="#affichage">Affichage</a>
       <a href="#textes">Textes</a><a href="#chat">Chat</a><a href="#evenements">Événements</a><a href="../" target="_blank">Voir ↗</a>
       <?php if ($deco): ?><a href="<?= e($deco) ?>">Se déconnecter</a><?php endif; ?>
     </nav>
@@ -230,7 +193,7 @@ $deco     = admin_lien_deconnexion();
   <?php if ($verif[0] === 'danger'): ?>
     <div class="alerte">⚠️ <strong>Vos données sont lisibles depuis le web</strong> (<?= e($verif[1]) ?>). Lien de l'agenda, chat, mots de passe hachés :
       tout le monde peut les lire. Déplacez le dossier des données hors de la racine web (réglage <code>dossier_donnees</code> de
-      <code>config.php</code>) ou protégez-le (voir « Sécurité » dans le README).</div>
+      <code>config.php</code>) ou protégez-le (voir la <a href="https://apptech.fr/outils/planifiez-et-partagez/documentation/installation">documentation</a>).</div>
   <?php endif; ?>
   <?php if (!$ecriture): ?>
     <div class="alerte">⚠️ <strong>Le dossier des données n'est pas accessible en écriture</strong> : <code><?= e(CAL_DATA) ?></code>.</div>
@@ -244,7 +207,6 @@ $deco     = admin_lien_deconnexion();
       <?= admin_csrf_champ() ?><input type="hidden" name="action" value="general">
       <div class="ligne">
         <label>Titre de la page<input type="text" name="titre" value="<?= e($c['titre']) ?>"></label>
-        <label>Titre de la rubrique replays<input type="text" name="replays_titre" value="<?= e($c['replays_titre']) ?>"></label>
       </div>
       <div class="ligne">
         <label>Lien de l'agenda (.ics)<input type="url" name="ics_url" value="<?= e($c['ics_url']) ?>" placeholder="https://…/calendar.ics"></label>
@@ -293,44 +255,10 @@ $deco     = admin_lien_deconnexion();
     <form method="post">
       <?= admin_csrf_champ() ?><input type="hidden" name="action" value="modules">
       <div class="interrupteurs">
-        <label class="inter"><input type="checkbox" name="modules[replays]" <?= $c['modules']['replays'] ? 'checked' : '' ?>> 🎧 Replays</label>
         <label class="inter"><input type="checkbox" name="modules[chat]" <?= $c['modules']['chat'] ? 'checked' : '' ?>> 💬 Chat de l'équipe</label>
         <label class="inter"><input type="checkbox" name="modules[evenements]" <?= $c['modules']['evenements'] ? 'checked' : '' ?>> ⭐ Événements spéciaux</label>
       </div>
       <div class="actions"><button class="btn plein">Enregistrer</button></div>
-    </form>
-  </section>
-
-  <section id="replays">
-    <h2>Replays</h2>
-    <p class="aide">Pour chaque émission (ou podcast) : le nom affiché, l'adresse à vérifier, son type et les jours où elle passe.
-      <strong>Flux RSS / podcast</strong> : un épisode publié le jour même avec un fichier audio = disponible.
-      <strong>Page ici.fr</strong> : exemple d'adaptateur pour une page web (voir <code>sources/</code> pour en écrire un).
-      Dernière récupération : <strong><?= e($dernier) ?></strong>
-      (<?= cal_install()['taches_auto'] ? 'automatique, au plus une fois par heure' : 'par cron uniquement' ?><?= !empty($taches['origine']) ? ', dernière lancée par : ' . e($taches['origine']) : '' ?>).</p>
-    <form method="post">
-      <?= admin_csrf_champ() ?><input type="hidden" name="action" value="emissions">
-      <table>
-        <thead><tr><th class="c-nom">Émission</th><th>Adresse (flux ou page)</th><th class="c-src">Type</th><th class="c-jours">Jours</th><th class="c-etat">État</th><th class="c-sup">Suppr.</th></tr></thead>
-        <tbody>
-        <?php foreach (array_merge($c['emissions'], [['nom' => '', 'url' => '', 'source' => 'rss', 'jours' => [1, 2, 3, 4, 5]]]) as $i => $em):
-            $nouveau = $em['nom'] === ''; $etat = $last['detail'][$em['nom']] ?? null; ?>
-          <tr class="<?= $nouveau ? 'nouveau' : '' ?>">
-            <td><input type="text" name="em[<?= $i ?>][nom]" value="<?= e($em['nom']) ?>" placeholder="<?= $nouveau ? '＋ Nouvelle émission' : '' ?>" aria-label="Nom"></td>
-            <td><input type="url" name="em[<?= $i ?>][url]" value="<?= e($em['url']) ?>" placeholder="https://…" aria-label="Adresse"></td>
-            <td><select name="em[<?= $i ?>][source]" aria-label="Type de source"><?php foreach (CAL_SOURCES as $k => $lib): ?><option value="<?= $k ?>" <?= $em['source'] === $k ? 'selected' : '' ?>><?= e($lib) ?></option><?php endforeach; ?></select></td>
-            <td class="jours"><?php foreach (JOURS as $n => $j): ?><label class="jour"><?= $j ?><input type="checkbox" name="em[<?= $i ?>][jours][]" value="<?= $n ?>" <?= in_array($n, (array)$em['jours']) ? 'checked' : '' ?>></label><?php endforeach; ?></td>
-            <td class="etat"><?= $nouveau ? '' : ($etat === 'ok' ? '<span class="ok">✓ lu</span>' : ($etat === 'format non reconnu' ? '<span class="ko" title="La page a été lue mais aucun épisode n\'a été reconnu : vérifiez le type ou l\'adresse">⚠ format</span>' : ($etat ? '<span class="ko" title="' . e($etat) . '">✗ erreur</span>' : '—'))) ?></td>
-            <td><?php if (!$nouveau): ?><input type="checkbox" name="em[<?= $i ?>][supprimer]" title="Supprimer" aria-label="Supprimer"><?php endif; ?></td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-      <div class="actions"><button class="btn plein">Enregistrer les émissions</button></div>
-    </form>
-    <form method="post" class="actions" style="margin-top:12px">
-      <?= admin_csrf_champ() ?><input type="hidden" name="action" value="recuperer">
-      <button class="btn">🔄 Récupérer maintenant</button>
     </form>
   </section>
 

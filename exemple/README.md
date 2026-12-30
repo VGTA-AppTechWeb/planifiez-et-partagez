@@ -13,14 +13,9 @@ Ce que la démo installe :
 
 - `agenda.ics` : un agenda dont les rendez-vous se répètent chaque jour (il est donc toujours « aujourd'hui »),
   avec des tâches `todo:`, une tâche `ok:` et un rendez-vous caché par les « mots à ignorer » ;
-- `config.json` : titre, trois émissions suivies par flux RSS (adresses fictives en `example.org`) ;
-- des flux RSS du jour pour ces émissions (deux disponibles, une indisponible) ;
+- `config.json` : titre et mots à ignorer ;
 - quelques messages de chat signés de prénoms fictifs ;
 - un événement spécial avec un QR code (`qr-portes-ouvertes.png`, qui pointe vers `https://example.org/`).
 
-Les flux de démonstration sont datés du jour où la commande est lancée : relancez-la (`--forcer`) un autre jour.
-Comme les adresses en `example.org` n'existent pas, la récupération automatique les signale en erreur dans
-l'admin, mais l'écran garde les flux de démonstration.
-
-Pour quitter la démo : supprimez `config.json`, `agenda.ics`, `chat_messages.json`, `evenements_speciaux.json` et le
-dossier `replays/` du dossier des données, ou réglez simplement votre propre lien .ics et vos émissions dans l'admin.
+Pour quitter la démo : supprimez `config.json`, `agenda.ics`, `chat_messages.json` et `evenements_speciaux.json` du
+dossier des données, ou réglez simplement votre propre lien .ics dans l'admin.
